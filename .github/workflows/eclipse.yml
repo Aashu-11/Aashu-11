@@ -1,4 +1,4 @@
-name: Draw the eclipse
+name: Draw the live panels
 
 on:
   schedule:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Draw the corona
+      - name: Draw the panels
         run: python3 scripts/build_eclipse.py
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -25,5 +25,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/04-eclipse.svg
-          git diff --cached --quiet || (git commit -m "Draw the eclipse" && git push)
+          git add assets/04-eclipse.svg assets/04b-activity.svg assets/05c-judges.svg assets/09-quote.svg scripts/last_good.json
+          git diff --cached --quiet || (git commit -m "Redraw the live panels" && git push)
