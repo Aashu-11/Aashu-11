@@ -4,15 +4,14 @@ on:
   schedule:
     - cron: "17 19 * * *" # every night, 00:47 in Mumbai
   workflow_dispatch:
-  issues:
-    types: [opened] # a visitor lit a star
+  watch:
+    types: [started] # someone starred the repository
   push:
     branches: [main, master]
     paths: ["scripts/**", ".github/workflows/eclipse.yml"]
 
 permissions:
   contents: write
-  issues: write
 
 # One drawing at a time. Every run reads all the stars, so a skipped run loses nobody.
 concurrency:
@@ -20,20 +19,15 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name != 'issues' || startsWith(github.event.issue.title, 'star:')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_USER: ${{ github.repository_owner }}
-      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
-      - name: Note which stars are waiting
-        run: |
-          gh issue list --state open --limit 200 --json number,title --jq '.[] | select(.title | test("^star: ?(gold|pink|violet|blue)\\s*$")) | .number' > "$RUNNER_TEMP/waiting"
       - name: Draw the panels
         run: python3 scripts/build_eclipse.py
       - name: Commit them if they changed
@@ -42,8 +36,3 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets scripts/last_good.json
           git diff --cached --quiet || (git commit -m "Redraw the live panels" && git pull --rebase && git push)
-      - name: Thank the visitors
-        run: |
-          while read -r number; do
-            gh issue close "$number" --comment "Your star is lit. Find it in the sky at https://github.com/$GH_USER (it can take a few minutes to show). Thanks for stopping by!"
-          done < "$RUNNER_TEMP/waiting"

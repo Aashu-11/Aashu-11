@@ -5,7 +5,7 @@
   05c-judges.svg   Codeforces and LeetCode
   09-quote.svg     a new quote each day
   01b-signal.svg   the live ticker
-  10-sky.svg       one star for each visitor who opened a "star: colour" issue
+  10-sky.svg       one star for each person who starred this repository
 
 The README is one tall picture. PAGE says where each panel sits in it, and every
 panel draws its own window of the same backdrop, so the seams disappear.
@@ -68,7 +68,7 @@ PAGE, _y = {}, 0
 for _row in ("01-hero:750", "01b-signal:100", "02-about:760", "03-stack:1080", "03b-icons:130", "11-work:230",
              "11a-alethia:360 11b-logkrama:360", "11c-journalsense:360 11d-finnacledesk:360", "04-eclipse:1390",
              "04b-activity:1020", "05a-codeforces:600 05b-leetcode:600", "05c-judges:410", "06-achievements:420",
-             "06b-badges:690", "10-sky:940", "10a-gold:180 10b-pink:180 10c-violet:180 10d-blue:180", "07a-connect:560",
+             "06b-badges:690", "10-sky:940", "10a-star:180", "07a-connect:560",
              "07b-github:200 07b-leetcode:200 07b-codeforces:200 07b-linkedin:200", "08-end:300", "09-quote:580"):
     _cells = _row.split()
     for _i, _cell in enumerate(_cells):
@@ -196,18 +196,14 @@ def rest(path):
 
 
 def stars():
-    """Visitors, oldest first. The issues are the guest list: delete one and its star goes out."""
-    lit = {}
-    for page in range(1, 21):
-        batch = rest(f"repos/{USER}/{USER}/issues?state=all&sort=created&direction=asc&per_page=100&page={page}")
-        for issue in batch:
-            hit = re.match(r"star: ?(gold|pink|violet|blue)\s*$", issue["title"])
-            who = (issue["user"] or {}).get("login", "")
-            if hit and "pull_request" not in issue and re.fullmatch(r"[A-Za-z0-9-]{1,39}", who) and who != USER:
-                lit[who] = hit[1]
+    """Everyone who starred the profile repository, oldest first. Each name always gets the same colour."""
+    people = []
+    for page in range(1, 51):
+        batch = rest(f"repos/{USER}/{USER}/stargazers?per_page=100&page={page}")
+        people += [u["login"] for u in batch if u and re.fullmatch(r"[A-Za-z0-9-]{1,39}", u["login"]) and u["login"] != USER]
         if len(batch) < 100:
             break
-    return list(lit.items())
+    return [(who, list(STARS)[sum(map(ord, who)) % len(STARS)]) for who in people]
 
 
 def latest():
@@ -439,7 +435,7 @@ def sky(people):
         return round(CX + far * 1.08 * math.cos(a) * 1.05, 1), round(CY + far * .62 * math.sin(a) * 1.05, 1)
 
     body = text("Leave a star", 600, 118, 84, font="x", anchor="middle", track=-22)
-    body += text("Pick a colour below. Your name joins my sky in a few minutes.", 600, 176, 31, DIM, anchor="middle")
+    body += text("Star this repository and your name joins my sky.", 600, 176, 31, DIM, anchor="middle")
     for i, (rx, turn) in enumerate(((215, 90), (350, 140), (500, 200))):
         body += (f'<g transform="translate({CX} {CY}) scale(1 .58)"><circle r="{rx}" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="1.5"/>'
                  f'<g class="o" style="animation-duration:{turn / 4:.0f}s"><circle cx="{rx}" r="5" fill="#FFF3E0"/></g></g>')
@@ -467,7 +463,7 @@ def sky(people):
     body += f'<circle cx="{CX}" cy="{CY}" r="185" fill="url(#sun)"/><circle cx="{CX}" cy="{CY}" r="60" fill="#050609" stroke="#FFF3E0" stroke-width="3"/>'
     body += text("me", CX, CY + 11, 38, "#fff", "m", "middle")
     n = len(people)
-    body += text("Be the first star in this sky." if not n else f"{n:,} {'visitor has' if n == 1 else 'visitors have'} lit a star.", 600, 918, 31, GOLD, anchor="middle")
+    body += text("Be the first star in this sky." if not n else f"{n:,} {'person has' if n == 1 else 'people have'} lit a star.", 600, 918, 31, GOLD, anchor="middle")
     return svg("10-sky", "A galaxy of visitors' stars",
                f".o{{animation:o 30s linear infinite}}@keyframes o{{to{{transform:rotate(360deg)}}}}.v{{animation:v 5s ease-in-out infinite}}@keyframes v{{50%{{opacity:.55}}}}",
                '<defs><radialGradient id="sun"><stop offset=".3" stop-color="#FFD9A0" stop-opacity=".9"/><stop offset=".5" stop-color="#FF5C8A" stop-opacity=".35"/><stop offset="1" stop-color="#7A3BFF" stop-opacity="0"/></radialGradient></defs>' + body)
