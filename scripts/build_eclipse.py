@@ -260,7 +260,7 @@ def activity(gh):
         body += f'<circle cx="{x + 9}" cy="{y - 9}" r="9" fill="{c}"/>'
         body += text(k, x + 32, y, 27, SOFT, "m") + text(f"{100 * n / total:.1f}%", x + 32 + width(k, 27, "m") + 14, y, 27, DIM)
     body += f'<path d="M64 846h1072" stroke="{LINE}" stroke-width="2"/>'
-    for i, (v, label) in enumerate(((gh["repos"], "public repositories"), (gh["prs"], "pull requests"), (gh["contributed"], "repositories contributed to"))):
+    for i, (v, label) in enumerate(((gh["repos"], "public repositories"), (gh["prs"], "public pull requests"), (gh["contributed"], "public repos contributed to"))):
         body += text(f"{v:,}", 64 + i * 372, 930, 62, GOLD, "x", track=-20) + text(label, 66 + i * 372, 970, 27, DIM)
     return svg(1200, 1020, "GitHub activity by month, languages and totals", "", f'''<defs>
 <linearGradient id="m" gradientUnits="userSpaceOnUse" x1="0" y1="{BASE - TALL}" x2="0" y2="{BASE}"><stop stop-color="#FFC46B"/><stop offset="1" stop-color="#E0447A"/></linearGradient>
