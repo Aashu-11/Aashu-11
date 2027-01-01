@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Event Horizon, a tiny game by Aayush Kolte</title>
+<meta name="description" content="One button. Two sides of the light. Dodge the bugs, catch the cores.">
+<meta name="theme-color" content="#090A10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%23050609' stroke='%23FFC46B' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:400 800;font-stretch:100% 125%;font-display:swap}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#090A10;color:#fff;font-family:Archivo,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 50%,#090a10d9,#090a10b0);overflow:auto}
+.panel[hidden]{display:none}
+h1,h2{font-weight:800;font-stretch:125%;letter-spacing:-.02em;line-height:1}
+h1{font-size:clamp(38px,9vw,84px)}h2{font-size:clamp(30px,7vw,58px)}
+p{color:#B9BDCC;font-size:clamp(16px,2.4vw,20px);line-height:1.45;max-width:34em}
+.cast{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 22px}
+.cast div{width:118px;font-size:14px;color:#B9BDCC}.cast b{display:block;color:#fff;font-size:18px;font-stretch:125%}
+.cast i{display:block;width:112px;height:112px;margin:0 auto -4px;background:url(cast.webp) 0 0/1344px 448px;animation:run .8s steps(12) infinite}
+.cast .g{background-position-y:-112px;animation:run8 .8s steps(8) infinite}.cast .n{background-position-y:-224px}.cast .c{background-position-y:-336px}
+@keyframes run{to{background-position-x:-1344px}}@keyframes run8{to{background-position-x:-896px}}
+button,.link{font:600 18px Archivo,system-ui,sans-serif;color:#fff;background:#ffffff14;border:1.5px solid #ffffff40;border-radius:99px;padding:13px 26px;cursor:pointer;text-decoration:none}
+button:hover,.link:hover{background:#ffffff26}:focus-visible{outline:3px solid #5CC8FF;outline-offset:3px}
+.main{background:#FFC46B;color:#140B1E;border-color:#FFC46B;font-stretch:125%;font-weight:800;font-size:21px;padding:16px 38px}.main:hover{background:#FFD596}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.nums{display:flex;gap:40px;justify-content:center}.nums b{display:block;font-size:54px;font-weight:800;font-stretch:125%;color:#FFC46B;line-height:1.05}.nums span{color:#B9BDCC}
+#tools{position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;display:flex;gap:8px;z-index:2}#tools button{padding:9px 16px;font-size:15px}
+@media(max-height:700px){.cast i{height:84px;width:84px;background-size:1008px 336px;animation:none}.cast .g{background-position-y:-84px}.cast .n{background-position-y:-168px}.cast .c{background-position-y:-252px}.panel{gap:14px}}
+@media(max-width:560px){.cast div{width:42%}}
+@media(prefers-reduced-motion:reduce){.cast i{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Game: a robot runs around a ring of light. Press Space to flip sides."></canvas>
+<div id="tools"><button id="mute" aria-pressed="false">Sound on</button></div>
+
+<section class="panel" id="start">
+  <h1>Event Horizon</h1>
+  <p>Bit runs the ring of light and never stops. Tap, click or press Space to flip him to the other side.</p>
+  <div class="cast">
+    <div><i></i><b>Bit</b>That's you</div>
+    <div><i class="c"></i><b>Core</b>Catch it</div>
+    <div><i class="g"></i><b>Glitch</b>Dodge it</div>
+    <div><i class="n"></i><b>Null</b>Switches sides</div>
+  </div>
+  <button class="main" id="play">Play</button>
+</section>
+
+<section class="panel" id="over" hidden>
+  <h2 id="title">Swallowed</h2>
+  <div class="nums"><div><b id="score">0</b><span>score</span></div><div><b id="best">0</b><span>best</span></div></div>
+  <p id="note" aria-live="polite"></p>
+  <button class="main" id="again">Play again</button>
+  <div class="row"><button id="share">Share score</button><a class="link" href="https://github.com/Aashu-11">Back to profile</a></div>
+</section>
+
+<section class="panel" id="pause" hidden><h2>Paused</h2><button class="main" id="resume">Resume</button></section>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id), TAU = Math.PI * 2, cv = $("c"), g = cv.getContext("2d");
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const store = { get() { try { return +localStorage.getItem("horizon-best") || 0 } catch { return 0 } }, set(v) { try { localStorage.setItem("horizon-best", v) } catch {} } };
+
+/* ---------- rules (no drawing in here, so they can be tested on their own) ---------- */
+// Angles are in radians along the ring. `a` keeps growing; side is 1 outside, -1 inside.
+const FLIP = .15, REACH = .2;
+function newGame(rand = Math.random) {
+  return { rand, a: 0, side: 1, off: 1, t: 0, score: 0, chain: 0, charge: 0, shield: false, things: [], next: 2.6, last: 1, dead: false, events: [] };
+}
+const speed = s => Math.min(2.35, 1.12 + .085 * (s.a / TAU));
+const nullOff = (o, t) => Math.tanh(3.2 * Math.sin((t - o.t0) * TAU / o.period + o.phase)) / Math.tanh(3.2);
+const offOf = (o, t) => o.kind === "null" ? nullOff(o, t) : o.side;
+function spawn(s) {
+  const lap = s.a / TAU, r = s.rand();
+  const gap = (.62 + .55 * s.rand()) * speed(s);           // always time to react and flip
+  const side = s.rand() < .68 ? -s.last : s.last, at = s.next;
+  if (lap > 1.4 && r < Math.min(.3, .1 + lap * .02)) {
+    // Null hovers on one side while Bit arrives, and changes over between visits.
+    const eta = (at - s.a) / speed(s), period = 2.6;
+    s.things.push({ kind: "null", at, side, period, t0: s.t + eta, phase: side * Math.PI / 2, born: s.t });
+    s.last = side; s.next = at + gap + .25 * speed(s);
+    return;
+  }
+  s.things.push({ kind: "glitch", at, side, born: s.t });
+  if (lap > 3 && r > .82) s.things.push({ kind: "glitch", at: at + .3, side, born: s.t });
+  if (s.rand() < .72) s.things.push({ kind: "core", at: at + (s.rand() < .5 ? 0 : gap * .5), side: -side, born: s.t });
+  s.last = side; s.next = at + gap + (lap > 3 && r > .82 ? .3 : 0);
+}
+function flip(s) { if (!s.dead) { s.side *= -1; s.events.push("flip") } }
+function step(s, dt) {
+  if (s.dead) return;
+  const lap = Math.floor(s.a / TAU);
+  s.t += dt; s.a += speed(s) * dt;
+  s.off += clamp(s.side - s.off, -2 * dt / FLIP, 2 * dt / FLIP);
+  if (Math.floor(s.a / TAU) > lap) s.events.push("lap");
+  while (s.next < s.a + 4.4) spawn(s);
+  for (const o of s.things) {
+    const d = o.at - s.a;
+    if (o.gone || Math.abs(d) > REACH + .05) { if (d < -.3 && !o.gone && o.kind === "core") { o.gone = true; s.chain = 0 } continue }
+    const near = Math.abs(offOf(o, s.t) - s.off);
+    if (o.kind === "core") {
+      if (Math.abs(d) < REACH && near < 1.1) {
+        o.gone = true; s.chain++; s.score += Math.min(5, 1 + Math.floor(s.chain / 5)); s.events.push("core");
+        if (!s.shield && ++s.charge >= 10) { s.charge = 0; s.shield = true; s.events.push("shield") }
+      }
+    } else if (Math.abs(d) < REACH * .72 && near < .8) {
+      o.gone = true;
+      if (s.shield) { s.shield = false; s.score += 3; s.events.push("smash") } else { s.dead = true; s.killer = o.kind; s.events.push("dead") }
+    }
+  }
+  s.things = s.things.filter(o => o.at > s.a - .9 && !(o.gone));
+}
+
+/* ---------- drawing ---------- */
+let W, H, CX, CY, R, Z, back, rays = [], sparks = [], shake = 0, flash = 0;
+const sheet = new Image(); sheet.src = "cast.webp";
+const ROW = { bit: [0, 12], glitch: [1, 8], null: [2, 12], core: [3, 12] };
+function size() {
+  const k = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = W * k; cv.height = H * k; g.setTransform(k, 0, 0, k, 0, 0);
+  CX = W / 2; CY = H / 2; R = Math.min(W, H) * .315; Z = R * .54; paintBack(k);
+}
+function paintBack(k) {
+  back = document.createElement("canvas"); back.width = W * k; back.height = H * k;
+  const b = back.getContext("2d"); b.scale(k, k); b.fillStyle = "#090A10"; b.fillRect(0, 0, W, H);
+  for (const [x, y, r, c] of [[.1, .2, .6, "#7A3BFF"], [.92, .3, .55, "#E0447A"], [.15, .9, .5, "#2B6BFF"], [.85, .95, .5, "#FF8A3D"]]) {
+    const q = Math.max(W, H) * r, n = b.createRadialGradient(x * W, y * H, 0, x * W, y * H, q);
+    n.addColorStop(0, c + "40"); n.addColorStop(.5, c + "16"); n.addColorStop(1, c + "00"); b.fillStyle = n; b.fillRect(0, 0, W, H);
+  }
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  b.fillStyle = "#E6E3EE";
+  for (let i = 0; i < W * H / 5200; i++) { b.globalAlpha = .15 + .6 * rnd(); b.beginPath(); b.arc(rnd() * W, rnd() * H, .4 + 1.1 * rnd(), 0, TAU); b.fill() }
+  b.globalAlpha = .34; b.lineCap = "round"; b.lineWidth = Math.max(1, R * .008);
+  rays.forEach(([t, n]) => {
+    const a = t * TAU - Math.PI / 2, r0 = R * 1.5, r1 = r0 + R * (.06 + .55 * n); b.strokeStyle = hue(t);
+    b.beginPath(); b.moveTo(CX + r0 * Math.cos(a), CY + r0 * Math.sin(a)); b.lineTo(CX + r1 * Math.cos(a), CY + r1 * Math.sin(a)); b.stroke();
+  });
+}
+const hue = t => `hsl(${(401 - 144 * (1 - Math.abs(2 * t - 1))) % 360} 100% 66%)`;
+function sprite(kind, a, off, t, scale = 1, alpha = 1, face = 1) {
+  if (!sheet.complete || !sheet.naturalWidth) return;
+  const [row, n] = ROW[kind], f = Math.floor(t * (kind === "bit" ? 17 : 11)) % n, z = Z * scale;
+  g.save(); g.globalAlpha = alpha; g.translate(CX, CY); g.rotate(a); g.translate(0, -R);
+  const lift = kind === "core" || kind === "null" ? .04 * Math.sin(t * 3) : 0;
+  g.scale(face, off < 0 ? -1 : 1);
+  g.drawImage(sheet, f * 224, row * 224, 224, 224, -z / 2, -Math.abs(off) * z * (.9 + lift) - (1 - Math.abs(off)) * z * .5, z, z);
+  g.restore();
+}
+function burst(a, off, color, n) {
+  const r = R + off * Z * .45, x = CX + r * Math.sin(a), y = CY - r * Math.cos(a);
+  for (let i = 0; i < (CALM ? n / 3 : n); i++) { const q = Math.random() * TAU, v = R * (.3 + Math.random() * 1.3); sparks.push({ x, y, vx: v * Math.cos(q), vy: v * Math.sin(q), life: 1, c: color, r: R * (.008 + .018 * Math.random()) }) }
+}
+function draw(s, dt) {
+  g.drawImage(back, 0, 0, W, H); g.save();
+  if (shake > 0 && !CALM) g.translate((Math.random() - .5) * shake * R * .12, (Math.random() - .5) * shake * R * .12);
+  shake = Math.max(0, shake - dt * 2.2); flash = Math.max(0, flash - dt * 2);
+  const halo = g.createRadialGradient(CX, CY, R * .4, CX, CY, R * 1.5);
+  halo.addColorStop(0, "#FFC46B00"); halo.addColorStop(.52, `rgba(255,140,110,${.2 + flash * .3})`); halo.addColorStop(1, "#7A3BFF00");
+  g.fillStyle = halo; g.beginPath(); g.arc(CX, CY, R * 1.5, 0, TAU); g.fill();
+  g.beginPath(); g.arc(CX, CY, R * .44, 0, TAU); g.fillStyle = "#050609"; g.fill(); g.strokeStyle = "#ffffff2e"; g.lineWidth = 1.5; g.stroke();
+  if (s.charge || s.shield) { g.beginPath(); g.arc(CX, CY, R * .44, -Math.PI / 2, -Math.PI / 2 + TAU * (s.shield ? 1 : s.charge / 10)); g.strokeStyle = s.shield ? "#5CC8FF" : "#FFC46B"; g.lineWidth = R * .022; g.stroke() }
+  for (const [w, c] of [[.075, "#FF5C8A26"], [.036, "#FFC46B80"], [.014, "#FFF3E0"]]) { g.beginPath(); g.arc(CX, CY, R, 0, TAU); g.lineWidth = R * w; g.strokeStyle = c; g.stroke() }
+  for (const o of s.things) {
+    const d = o.at - s.a, fade = clamp((s.t - o.born) * 3, 0, 1) * clamp((d + .9) / .5, 0, 1) * clamp((4.5 - d) * 1.4, 0, 1);
+    if (d > 4.5) continue;
+    sprite(o.kind, o.at, offOf(o, s.t), s.t + o.at, o.kind === "core" ? .72 : o.kind === "glitch" ? .82 : .9, fade, o.kind === "core" ? 1 : -1);
+  }
+  if (!s.dead) {
+    for (let i = 1; i < 9; i++) { const a = s.a - i * .05, r = R + s.off * Z * .3; g.globalAlpha = .28 * (1 - i / 9); g.fillStyle = i % 2 ? "#FF5C8A" : "#FFC46B"; g.beginPath(); g.arc(CX + r * Math.sin(a), CY - r * Math.cos(a), R * .035 * (1 - i / 10), 0, TAU); g.fill() }
+    g.globalAlpha = 1; sprite("bit", s.a, Math.abs(s.off) < .02 ? .02 * s.side : s.off, s.t);
+    if (s.shield) { const r = R + s.off * Z * .42; g.beginPath(); g.arc(CX + r * Math.sin(s.a), CY - r * Math.cos(s.a), Z * .52, 0, TAU); g.strokeStyle = "#5CC8FF"; g.lineWidth = 2.5; g.stroke(); g.fillStyle = "#5CC8FF1f"; g.fill() }
+  }
+  for (const p of sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .97; p.vy *= .97; p.life -= dt * 1.4; g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r, 0, TAU); g.fill() }
+  sparks = sparks.filter(p => p.life > 0); g.globalAlpha = 1;
+  if (mode !== "play" && mode !== "dying") { g.restore(); return }
+  g.textAlign = "center"; g.fillStyle = "#fff"; g.font = `800 ${R * .3}px Archivo,system-ui`; if ("fontStretch" in g) g.fontStretch = "expanded"; g.fillText(s.score, CX, CY + R * .06);
+  g.fillStyle = "#B9BDCC"; g.font = `500 ${Math.max(11, R * .085)}px Archivo,system-ui`;
+  const mult = Math.min(5, 1 + Math.floor(s.chain / 5)); g.fillText(s.shield ? "Shield ready" : mult > 1 ? `Chain x${mult}` : `Lap ${Math.floor(s.a / TAU) + 1}`, CX, CY + R * .22);
+  g.restore();
+}
+
+/* ---------- sound ---------- */
+let audio, muted = false;
+function tone(f, to, len, type = "sine", vol = .12) {
+  if (muted || !audio) return; const o = audio.createOscillator(), v = audio.createGain(), n = audio.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(to, n + len); v.gain.setValueAtTime(vol, n); v.gain.exponentialRampToValueAtTime(.0001, n + len);
+  o.connect(v).connect(audio.destination); o.start(); o.stop(n + len);
+}
+function react(s) {
+  for (const e of s.events.splice(0)) {
+    if (e === "flip") tone(s.side > 0 ? 340 : 440, s.side > 0 ? 520 : 290, .1, "triangle", .07);
+    if (e === "core") { tone(620 * 1.06 ** Math.min(s.chain, 16), 1240 * 1.03 ** Math.min(s.chain, 16), .16); burst(s.a, s.off, "#FFC46B", 14); flash = .6 }
+    if (e === "shield") { tone(400, 1200, .4, "triangle"); burst(s.a, s.off, "#5CC8FF", 26) }
+    if (e === "smash") { tone(240, 70, .3, "square", .07); burst(s.a, s.off, "#A985FF", 36); shake = .6 }
+    if (e === "lap") { tone(520, 780, .22, "sine", .05); flash = 1 }
+    if (e === "dead") { tone(300, 40, .7, "sawtooth", .09); burst(s.a, s.off, "#FF5C8A", 60); burst(s.a, s.off, "#FFF3E0", 24); shake = 1 }
+  }
+}
+
+/* ---------- running ---------- */
+let game = newGame(), mode = "start", prev = 0, over = 0;
+const show = id => { for (const p of ["start", "over", "pause"]) $(p).hidden = p !== id };
+function begin() {
+  try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume() } catch {}
+  game = newGame(); sparks = []; mode = "play"; show(null); document.activeElement?.blur();
+}
+function finish() {
+  const old = store.get(), best = Math.max(old, game.score); store.set(best); mode = "over";
+  $("score").textContent = game.score; $("best").textContent = best;
+  $("title").textContent = game.score > old && old ? "New best!" : game.killer === "null" ? "Null got you" : "Bitten by a bug";
+  const laps = Math.floor(game.a / TAU);
+  $("note").textContent = laps < 2 ? "Tip: ten cores charge a shield that smashes one enemy." : `You lasted ${laps} laps around the light.`;
+  show("over"); $("again").focus({ preventScroll: true });
+}
+function bot(s) { // used by the title screen, and by the fairness test
+  const risk = side => s.things.some(o => o.kind !== "core" && o.at - s.a > -REACH && o.at - s.a < Math.max(.42, .3 * speed(s)) && Math.abs(offOf(o, s.t + (o.at - s.a) / speed(s)) - side) < .85);
+  if (risk(s.side)) { if (!risk(-s.side)) flip(s) }
+  else if (s.things.some(o => o.kind === "core" && o.side !== s.side && o.at - s.a > 0 && o.at - s.a < .5) && !risk(-s.side)) flip(s);
+}
+function frame(now) {
+  const dt = Math.min(.05, (now - prev) / 1000 || 0); prev = now;
+  if (mode === "start") { bot(game); game.events.length = 0; if (game.dead) game = newGame() }
+  if (mode !== "pause") {
+    for (let left = mode === "over" ? 0 : dt; left > 0; left -= 1 / 120) step(game, Math.min(left, 1 / 120));
+    if (mode === "play") { react(game); if (game.dead) { mode = "dying"; over = now + 750 } }
+    if (mode === "dying" && now > over) finish();
+    draw(game, dt);
+  }
+  requestAnimationFrame(frame);
+}
+function pause(on) { if (on && mode === "play") { mode = "pause"; show("pause"); $("resume").focus() } else if (!on && mode === "pause") { mode = "play"; show(null) } }
+cv.addEventListener("pointerdown", e => { e.preventDefault(); if (mode === "play") flip(game) });
+addEventListener("keydown", e => {
+  if (e.repeat) return;
+  const act = ["Space", "ArrowUp", "ArrowDown", "Enter"].includes(e.code);
+  if (act && mode === "play") { e.preventDefault(); flip(game) }
+  else if (act && mode === "start" && document.activeElement.tagName !== "BUTTON") { e.preventDefault(); begin() }
+  else if (e.code === "KeyP" || e.code === "Escape") pause(mode === "play");
+});
+document.addEventListener("visibilitychange", () => document.hidden && pause(true)); addEventListener("blur", () => pause(true));
+$("play").onclick = $("again").onclick = begin; $("resume").onclick = () => pause(false);
+$("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "Sound off" : "Sound on"; $("mute").setAttribute("aria-pressed", muted); $("mute").blur() };
+$("share").onclick = async () => {
+  const text = `I scored ${game.score} in Event Horizon. Can you beat it?`, url = location.origin + location.pathname;
+  try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); $("share").textContent = "Copied"; setTimeout(() => $("share").textContent = "Share score", 1800) } } catch {}
+};
+addEventListener("resize", size); size(); requestAnimationFrame(frame);
+// The faint corona behind the ring is real: one ray for each active day on GitHub.
+fetch("https://raw.githubusercontent.com/Aashu-11/Aashu-11/main/scripts/last_good.json").then(r => r.json()).then(d => {
+  const days = d.github.days, top = Math.max(...days.map(x => x[1])); rays = days.map(([, n], i) => [i / days.length, n && (n / top) ** .6]).filter(x => x[1]); size();
+}).catch(() => {});
+</script>
+</body>
+</html>

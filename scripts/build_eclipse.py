@@ -5,7 +5,6 @@
   05c-judges.svg   Codeforces and LeetCode
   09-quote.svg     a new quote each day
   01b-signal.svg   the live ticker
-  10-sky.svg       one star for each person who starred this repository
 
 The README is one tall picture. PAGE says where each panel sits in it, and every
 panel draws its own window of the same backdrop, so the seams disappear.
@@ -68,7 +67,7 @@ PAGE, _y = {}, 0
 for _row in ("01-hero:750", "01b-signal:100", "02-about:760", "03-stack:1080", "03b-icons:130", "11-work:230",
              "11a-alethia:360 11b-logkrama:360", "11c-journalsense:360 11d-finnacledesk:360", "04-eclipse:1390",
              "04b-activity:1020", "05a-codeforces:600 05b-leetcode:600", "05c-judges:410", "06-achievements:420",
-             "06b-badges:690", "10-sky:940", "10a-star:180", "07a-connect:560",
+             "06b-badges:690", "10-game:940", "10a-play:180", "07a-connect:560",
              "07b-github:200 07b-leetcode:200 07b-codeforces:200 07b-linkedin:200", "08-end:300", "09-quote:580"):
     _cells = _row.split()
     for _i, _cell in enumerate(_cells):
@@ -195,19 +194,6 @@ def rest(path):
     return call(f"https://api.github.com/{path}", headers={"Authorization": f"bearer {os.environ['GITHUB_TOKEN']}"})
 
 
-def stars():
-    """Everyone who starred the profile repository, oldest first. Each name always gets the same colour."""
-    people, seen = [], 0
-    for page in range(1, 51):
-        batch = rest(f"repos/{USER}/{USER}/stargazers?per_page=100&page={page}")
-        seen += len(batch)
-        people += [u["login"] for u in batch if u and re.fullmatch(r"[A-Za-z0-9-]{1,39}", u["login"]) and u["login"] != USER]
-        if len(batch) < 100:
-            break
-    print(f"stargazers seen: {seen}")
-    return [(who, list(STARS)[sum(map(ord, who)) % len(STARS)]) for who in people]
-
-
 def latest():
     for repo in rest(f"users/{USER}/repos?sort=pushed&per_page=10"):
         if repo["name"] != USER and not repo["fork"]:
@@ -217,7 +203,7 @@ def latest():
 
 def gather():
     data = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
-    for name, source in (("github", github), ("codeforces", codeforces), ("leetcode", leetcode), ("stars", stars), ("latest", latest)):
+    for name, source in (("github", github), ("codeforces", codeforces), ("leetcode", leetcode), ("latest", latest)):
         try:
             data[name] = source()
             print(f"{name}: fresh")
@@ -408,7 +394,7 @@ def quote():
 def signal(d):
     items = [("Last push", d["latest"]), ("Contributions", f"{sum(n for _, n in d['github']['days']):,}"),
              ("Codeforces", f"{d['codeforces']['rating']:,}"), ("LeetCode", f"{d['leetcode']['solved']['All']:,} solved"),
-             ("Public repositories", str(d["github"]["repos"])), ("Visitor stars", str(len(d["stars"])))]
+             ("Public repositories", str(d["github"]["repos"]))]
     x, strip = 0, ""
     for label, value in items:
         strip += f'<path d="M{x + 8} 50l7-9 7 9-7 9z" fill="#FF5C8A"/>' + text(label, x + 42, 60, 28, DIM)
@@ -421,59 +407,9 @@ def signal(d):
                + "".join(f'<g transform="translate({i * x:.1f})">{strip}</g>' for i in range(copies)) + "</g></g>")
 
 
-STARS = {"gold": "#FFC46B", "pink": "#FF5C8A", "violet": "#A985FF", "blue": "#5CC8FF"}
-
-
-def spark(x, y, r, c):
-    k = r * .12
-    return f'<path d="M{x} {y - r}Q{x + k} {y - k} {x + r} {y}Q{x + k} {y + k} {x} {y + r}Q{x - k} {y + k} {x - r} {y}Q{x - k} {y - k} {x} {y - r}Z" fill="{c}"/>'
-
-
-def sky(people):
-    CX, CY, shown = 600, 545, people[-100:]
-
-    def spot(i):
-        a, far = i * 2.39996 - .5, 178 + 27 * math.sqrt(i * 1.15)
-        return round(CX + far * 1.08 * math.cos(a) * 1.05, 1), round(CY + far * .62 * math.sin(a) * 1.05, 1)
-
-    body = text("Leave a star", 600, 118, 84, font="x", anchor="middle", track=-22)
-    body += text("Star this repository and your name joins my sky.", 600, 176, 31, DIM, anchor="middle")
-    for i, (rx, turn) in enumerate(((215, 90), (350, 140), (500, 200))):
-        body += (f'<g transform="translate({CX} {CY}) scale(1 .58)"><circle r="{rx}" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="1.5"/>'
-                 f'<g class="o" style="animation-duration:{turn / 4:.0f}s"><circle cx="{rx}" r="5" fill="#FFF3E0"/></g></g>')
-    path = "L".join(f"{x} {y}" for x, y in map(spot, range(len(shown))))
-    if 1 < len(shown) <= 24:
-        body += f'<path d="M{path}" fill="none" stroke="#fff" stroke-opacity=".10"/>'
-    for i, (who, c) in enumerate(shown):
-        x, y = spot(i)
-        body += f'<g class="v" style="animation-delay:{-(i * 1.3) % 5:.1f}s"><circle cx="{x}" cy="{y}" r="20" fill="{STARS[c]}" opacity=".16"/>{spark(x, y, 17, STARS[c])}</g>'
-    # Names go beside their stars wherever there is room, newest visitors first.
-    x, y = spot(len(shown))
-    taken = [(CX - 66, CY - 66, CX + 66, CY + 66), (x - 38, y - 38, x + 38, y + 38)]
-    taken += [(a - 15, b - 15, a + 15, b + 15) for a, b in map(spot, range(len(shown)))]
-    for i in reversed(range(len(shown))):
-        (x, y), who = spot(i), shown[i][0]
-        w = width(who, 21)
-        for left, base in ((x - w / 2, y + 38), (x - w / 2, y - 24), (x + 24, y + 7), (x - 24 - w, y + 7)):
-            box = (left - 4, base - 18, left + w + 4, base + 6)
-            if box[0] > 8 and box[2] < 1192 and not any(box[0] < t[2] and box[2] > t[0] and box[1] < t[3] and box[3] > t[1] for t in taken):
-                taken.append(box)
-                body += text(who, left, base, 21, SOFT)
-                break
-    x, y = spot(len(shown))
-    body += f'<g class="v"><circle cx="{x}" cy="{y}" r="36" fill="none" stroke="#FFC46B" stroke-width="2" stroke-dasharray="5 6"/></g>' + text("you?", x, y + 8, 24, GOLD, "m", "middle")
-    body += f'<circle cx="{CX}" cy="{CY}" r="185" fill="url(#sun)"/><circle cx="{CX}" cy="{CY}" r="60" fill="#050609" stroke="#FFF3E0" stroke-width="3"/>'
-    body += text("me", CX, CY + 11, 38, "#fff", "m", "middle")
-    n = len(people)
-    body += text("Be the first star in this sky." if not n else f"{n:,} {'person has' if n == 1 else 'people have'} lit a star.", 600, 918, 31, GOLD, anchor="middle")
-    return svg("10-sky", "A galaxy of visitors' stars",
-               f".o{{animation:o 30s linear infinite}}@keyframes o{{to{{transform:rotate(360deg)}}}}.v{{animation:v 5s ease-in-out infinite}}@keyframes v{{50%{{opacity:.55}}}}",
-               '<defs><radialGradient id="sun"><stop offset=".3" stop-color="#FFD9A0" stop-opacity=".9"/><stop offset=".5" stop-color="#FF5C8A" stop-opacity=".35"/><stop offset="1" stop-color="#7A3BFF" stop-opacity="0"/></radialGradient></defs>' + body)
-
-
 if __name__ == "__main__":
     data = gather()
     for name, art in (("04-eclipse", eclipse(data["github"])), ("04b-activity", activity(data["github"])),
-                      ("05c-judges", judges(data["codeforces"], data["leetcode"])), ("09-quote", quote()), ("01b-signal", signal(data)), ("10-sky", sky(data["stars"]))):
+                      ("05c-judges", judges(data["codeforces"], data["leetcode"])), ("09-quote", quote()), ("01b-signal", signal(data))):
         (ASSETS / f"{name}.svg").write_text(art, encoding="utf-8")
         print(f"Wrote {name}.svg")

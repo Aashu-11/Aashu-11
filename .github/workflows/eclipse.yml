@@ -4,8 +4,6 @@ on:
   schedule:
     - cron: "17 19 * * *" # every night, 00:47 in Mumbai
   workflow_dispatch:
-  watch:
-    types: [started] # someone starred the repository
   push:
     branches: [main, master]
     paths: ["scripts/**", ".github/workflows/eclipse.yml"]
@@ -13,7 +11,7 @@ on:
 permissions:
   contents: write
 
-# One drawing at a time. Every run reads all the stars, so a skipped run loses nobody.
+# One drawing at a time.
 concurrency:
   group: panels
 
