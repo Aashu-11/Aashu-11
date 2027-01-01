@@ -197,12 +197,14 @@ def rest(path):
 
 def stars():
     """Everyone who starred the profile repository, oldest first. Each name always gets the same colour."""
-    people = []
+    people, seen = [], 0
     for page in range(1, 51):
         batch = rest(f"repos/{USER}/{USER}/stargazers?per_page=100&page={page}")
+        seen += len(batch)
         people += [u["login"] for u in batch if u and re.fullmatch(r"[A-Za-z0-9-]{1,39}", u["login"]) and u["login"] != USER]
         if len(batch) < 100:
             break
+    print(f"stargazers seen: {seen}")
     return [(who, list(STARS)[sum(map(ord, who)) % len(STARS)]) for who in people]
 
 
