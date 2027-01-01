@@ -44,12 +44,21 @@ QUOTES = [
 
 
 # ---------- drawing ----------
+# Typefaces: x is Syne for headings, n is Zen Dots for numbers, r and m are Archivo for the rest.
+def face(s, font):
+    return "n" if font == "x" and re.fullmatch(r"[\d,.]+", s) else font
+
+
 def width(s, size, font="r", track=0):
+    font = face(s, font)
     return sum(GLYPHS[font][c][0] + track for c in s) * size / 1000
 
 
-def text(s, x, y, size, fill="#fff", font="r", anchor="start", track=0):
-    """Text drawn as outlines, so it looks the same on every device."""
+def text(s, x, y, size, fill="#fff", font="r", anchor="start", track=0, fit=None):
+    """Text drawn as outlines, so it looks the same on every device. It shrinks to stay within `fit`."""
+    font = face(s, font)
+    if fit:
+        size *= min(1, fit / width(s, size, font, track))
     k = size / 1000
     x -= width(s, size, font, track) * {"start": 0, "middle": .5, "end": 1}[anchor]
     out = f'<g transform="translate({x:.1f} {y:.1f}) scale({k:.4f} {-k:.4f})" fill="{fill}">'
@@ -68,7 +77,7 @@ for _row in ("01-hero:750", "01b-signal:100", "02-about:760", "03-stack:1080", "
              "11a-alethia:360 11b-logkrama:360", "11c-journalsense:360 11d-finnacledesk:360", "04-eclipse:1390",
              "04b-activity:1020", "05a-codeforces:600 05b-leetcode:600", "05c-judges:410", "06-achievements:420",
              "06b-badges:690", "10-game:940", "10a-play:180", "07a-connect:560",
-             "07b-github:200 07b-leetcode:200 07b-codeforces:200 07b-linkedin:200", "08-end:300", "09-quote:580"):
+             "07b-github:200 07b-linkedin:200", "08-end:300", "09-quote:580"):
     _cells = _row.split()
     for _i, _cell in enumerate(_cells):
         _name, _h = _cell.split(":")
@@ -268,7 +277,7 @@ def eclipse(gh):
     y0, m0, _ = map(int, days[0][0].split("-"))
     body = text("Every day so far", 600, 104, 78, font="x", anchor="middle", track=-22)
     body += text(f"One ray for each day since {MONTHS[m0 - 1]} {y0}. The longer, the busier.", 600, 158, 29, DIM, anchor="middle")
-    body += text(f"{sum(counts):,}", CX, CY + 20, 104, "#fff", "x", "middle", -25)
+    body += text(f"{sum(counts):,}", CX, CY + 20, 104, "#fff", "x", "middle", -25, 300)
     body += text("contributions", CX, CY + 66, 30, GOLD, anchor="middle")
     facts = ((sum(map(bool, counts)), "active days"), (best, "longest streak"), (now, "current streak"), (peak, "busiest day"))
     for i, (value, label) in enumerate(facts):
