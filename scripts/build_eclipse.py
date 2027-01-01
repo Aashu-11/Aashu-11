@@ -44,36 +44,39 @@ QUOTES = [
 
 
 # ---------- drawing ----------
-# Typefaces: x is Syne for headings, n is Zen Dots for numbers, r and m are Archivo for the rest.
-def face(s, font):
-    return "n" if font == "x" and re.fullmatch(r"[\d,.]+", s) else font
+# Urbanist throughout: x is light, for headings and numbers; r and m are regular and medium.
+def face(size, font):
+    """Headings run a little larger, and the small ones a little heavier, so the thin strokes hold."""
+    return ("x" if size > 50 else "y", size * 1.16) if font == "x" else (font, size * 1.05)
 
 
 def width(s, size, font="r", track=0):
-    font = face(s, font)
-    return sum(GLYPHS[font][c][0] + track for c in s) * size / 1000
+    font, size = face(size, font)
+    kern = GLYPHS[font]["kern"]
+    return (sum(GLYPHS[font][c][0] + track for c in s) + sum(kern.get(a + b, 0) for a, b in zip(s, s[1:]))) * size / 1000
 
 
 def text(s, x, y, size, fill="#fff", font="r", anchor="start", track=0, fit=None):
     """Text drawn as outlines, so it looks the same on every device. It shrinks to stay within `fit`."""
-    font = face(s, font)
-    if fit:
-        size *= min(1, fit / width(s, size, font, track))
-    k = size / 1000
-    x -= width(s, size, font, track) * {"start": 0, "middle": .5, "end": 1}[anchor]
+    track = min(0, track) / 2
+    w = width(s, size, font, track)
+    shrink = min(1, fit / w) if fit else 1
+    x -= w * shrink * {"start": 0, "middle": .5, "end": 1}[anchor]
+    font, size = face(size, font)
+    k, kern = size * shrink / 1000, GLYPHS[font]["kern"]
     out = f'<g transform="translate({x:.1f} {y:.1f}) scale({k:.4f} {-k:.4f})" fill="{fill}">'
     pen = 0
-    for c in s:
+    for i, c in enumerate(s):
         advance, path = GLYPHS[font][c]
         if path:
-            out += f'<path transform="translate({pen})" d="{path}"/>'
-        pen += advance + track
+            out += f'<path transform="translate({pen:g})" d="{path}"/>'
+        pen += advance + track + kern.get(s[i:i + 2], 0)
     return out + "</g>"
 
 
 # Panel: x, y, width, height on the page.
 PAGE, _y = {}, 0
-for _row in ("01-hero:750", "01b-signal:100", "02-about:760", "03-stack:1080", "03b-icons:130", "11-work:230",
+for _row in ("01-hero:750", "01b-signal:100", "02-about:760", "03-stack:1210", "11-work:230",
              "11a-alethia:360 11b-logkrama:360", "11c-journalsense:360 11d-finnacledesk:360", "04-eclipse:1390",
              "04b-activity:1020", "05a-codeforces:600 05b-leetcode:600", "05c-judges:410", "06-achievements:420",
              "06b-badges:690", "10-game:940", "10a-play:180", "07a-connect:560",
@@ -119,7 +122,7 @@ def backdrop(name, moving=True):
     if near:
         d = "M" + "L".join(f"{x:.1f} {y}" for x, y, _ in near)
         out += f'<g fill="none" stroke-linejoin="round"><path d="{d}" stroke="#FF5C8A" stroke-width="22" opacity=".05"/>'
-        out += f'<path d="{d}" stroke="#FF9A7A" stroke-width="8" opacity=".10"/><path d="{d}" stroke="#FFC46B" stroke-width="1.6" opacity=".4"/>'
+        out += f'<path d="{d}" stroke="#FF9A7A" stroke-width="8" opacity=".10"/><path d="{d}" stroke="#FFC46B" stroke-width="1.6" opacity=".28"/>'
         if moving:
             at = near[0][2] % 900
             out += (f'<style>@keyframes pulse{{from{{stroke-dashoffset:{at + 900:.0f}}}to{{stroke-dashoffset:{at:.0f}}}}}.pulse{{animation:pulse 7s linear infinite}}</style>'
@@ -377,13 +380,19 @@ def judges(cf, lc):
 def quote():
     words, who = QUOTES[dt.datetime.now(dt.timezone.utc).date().toordinal() % len(QUOTES)]
     size = 56 if len(words) < 60 else 46
-    lines = [""]
-    for w in words.split():
-        trial = f"{lines[-1]} {w}".strip()
-        if width(trial, size, "x", -18) > 980:
-            lines.append(w)
-        else:
-            lines[-1] = trial
+
+    def wrap(room):
+        lines = [""]
+        for w in words.split():
+            trial = f"{lines[-1]} {w}".strip()
+            if width(trial, size, "x", -9) > room:
+                lines.append(w)
+            else:
+                lines[-1] = trial
+        return lines
+
+    # The narrowest setting with the same number of lines, so no word is left alone at the end.
+    lines = wrap(next(r for r in range(400, 1000, 20) if len(wrap(r)) == len(wrap(980)) and width(max(wrap(r), key=len), size, "x", -9) <= 980))
     lead = size * 1.28
     y = 215 - lead * (len(lines) - 1) / 2
     body = "".join(text(l, 600, y + i * lead, size, "#fff", "x", "middle", -18) for i, l in enumerate(lines))
